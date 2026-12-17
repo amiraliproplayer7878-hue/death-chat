@@ -1,0 +1,77 @@
+:root {
+  --bg: #090b12;
+  --surface: rgba(18, 22, 34, .92);
+  --surface-2: rgba(25, 31, 47, .94);
+  --border: rgba(157, 173, 206, .13);
+  --red: #ff4568;
+  --red-glow: rgba(255, 69, 104, .22);
+  --aqua: #62f4d2;
+  --text: #eff3ff;
+  --muted: #8993aa;
+  --radius: 18px;
+  --shadow: 0 18px 55px rgba(0, 0, 0, .32);
+}
+html, body { background: #090b12; color: var(--text); font-family: Inter, "Segoe UI", Tahoma, sans-serif; }
+body::before { content: ""; position: fixed; inset: 0; z-index: 0; pointer-events:none; background: radial-gradient(ellipse at 10% 5%, rgba(89, 70, 180, .17), transparent 34%), radial-gradient(ellipse at 90% 85%, rgba(255, 69, 104, .1), transparent 32%); }
+#stars-layer { opacity: .32; }
+.content-layer { width: min(1180px, calc(100% - 40px)); height: min(900px, calc(100dvh - 40px)); margin: 20px auto; overflow: hidden; border: 1px solid var(--border); border-radius: 26px; background: rgba(12, 15, 24, .84); box-shadow: 0 30px 100px rgba(0,0,0,.48); backdrop-filter: blur(24px); }
+.topbar { min-height: 78px; padding: 14px 24px; background: rgba(18,22,34,.8); border-bottom: 1px solid var(--border); }
+.topbar .title { color: var(--text); text-shadow: none; letter-spacing: .2px; font-size: 17px; }
+.user-badge { color: var(--text); border-color: var(--border); background: rgba(255,255,255,.035); padding: 8px 12px; }
+.user-badge .role-tag { background: rgba(98,244,210,.12); color: var(--aqua); padding: 3px 8px; }
+.logout-btn { color: #ff8298; border-color: rgba(255,69,104,.3); border-radius: 11px; padding: 9px 13px; }
+.logout-btn:hover { background: rgba(255,69,104,.14); box-shadow: none; }
+.chat-wrapper { background: radial-gradient(ellipse at center, rgba(34,41,62,.16), transparent 70%); }
+#chat-box { padding: 28px clamp(16px, 5vw, 64px); gap: 13px; }
+.message { max-width: min(70%, 620px); padding: 12px 16px; border-radius: 18px 18px 5px 18px; background: rgba(28,34,50,.94); border-color: rgba(157,173,206,.1); box-shadow: 0 8px 22px rgba(0,0,0,.14); line-height: 1.75; overflow-wrap: anywhere; }
+.message.my-message { background: linear-gradient(135deg, #e83d62, #b9366d); border-color: transparent; border-radius: 18px 18px 18px 5px; box-shadow: 0 8px 24px rgba(232,61,98,.17); }
+.message .sender-name { display: block; color: var(--aqua); font-size: 11px; margin-bottom: 3px; }
+.message.my-message .sender-name { color: rgba(255,255,255,.72); }
+.reply-quote { border-right-color: var(--aqua); background: rgba(0,0,0,.16); border-radius: 8px; }
+#form { padding: 16px 24px 20px; background: rgba(18,22,34,.85); border-top-color: var(--border); }
+#input { min-height: 48px; border-radius: 15px; padding-inline: 18px; background: rgba(255,255,255,.045); border-color: var(--border); }
+#input:focus { border-color: rgba(98,244,210,.55); box-shadow: 0 0 0 4px rgba(98,244,210,.08); }
+#send-btn { min-height: 48px; border-radius: 14px; background: linear-gradient(135deg, #ff4568, #d43771); box-shadow: 0 8px 22px rgba(255,69,104,.2); }
+.emoji-toggle-btn { min-height: 48px; min-width: 48px; border-radius: 14px; background: rgba(255,255,255,.045); border-color: var(--border); }
+#picker-panel, #custom-context-menu { border-radius: 16px; border-color: var(--border); background: #171c2b; box-shadow: var(--shadow); }
+#reply-preview { border-color: var(--border); background: rgba(98,244,210,.06); }
+#chat-box::-webkit-scrollbar-thumb { background: rgba(157,173,206,.24); }
+.live-status { display: inline-flex; align-items: center; gap: 8px; color: var(--muted); font-size: 12px; margin-inline-start: 10px; }
+.live-status i { width: 8px; height: 8px; border-radius: 50%; background: #f3b94f; box-shadow: 0 0 12px currentColor; }
+.live-status.connected i { background: #62f4d2; }
+.live-status.disconnected i { background: #ff4568; }
+@media (max-width: 640px) {
+  .content-layer { width: 100%; height: 100dvh; margin: 0; border-radius: 0; border: 0; }
+  .topbar { min-height: 68px; padding: 10px 14px; gap: 8px; }
+  .topbar .title { font-size: 14px; }
+  .user-inline { gap: 6px !important; }
+  .user-badge { font-size: 11px; padding: 7px 9px; gap: 5px; }
+  .user-badge .role-tag { display: none; }
+  .logout-btn { padding: 7px 9px; font-size: 11px; }
+  .live-status { font-size: 0; margin: 0; }
+  #chat-box { padding: 18px 12px; gap: 10px; }
+  .message { max-width: 88%; padding: 10px 13px; font-size: 14px; }
+  #form { padding: 10px 12px max(12px, env(safe-area-inset-bottom)); gap: 7px; }
+  #send-btn { padding: 10px 13px; font-size: 12px; }
+  #input { min-width: 0; font-size: 16px; }
+  #picker-panel { width: min(320px, calc(100vw - 24px)); right: 12px; bottom: 72px; }
+}
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01ms !important; scroll-behavior: auto !important; } }
+.empty-state { margin: auto; display: grid; justify-items: center; gap: 9px; color: var(--muted); text-align: center; }
+.empty-state span { display: grid; place-items: center; width: 58px; height: 58px; border-radius: 20px; background: rgba(98,244,210,.08); color: var(--aqua); font-size: 27px; }
+.empty-state strong { color: var(--text); font-size: 17px; }
+.empty-state small { font-size: 13px; }
+
+.emoji-grid { grid-template-columns: repeat(8, minmax(0, 1fr)); }
+.emoji-item { border: 0; background: transparent; color: inherit; font: inherit; }
+.gif-upload-row { display:flex; align-items:center; gap:10px; margin-bottom:12px; color:var(--muted); font-size:11px; }
+.gif-upload-button { border:1px solid var(--border); border-radius:10px; padding:8px 12px; background:rgba(98,244,210,.09); color:var(--aqua); cursor:pointer; }
+.gif-upload-button:hover { background:rgba(98,244,210,.16); }
+#gif-upload-status { overflow-wrap:anywhere; }
+
+.gif-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); max-height: 240px; overflow-y: auto; }
+.gif-empty { grid-column: 1 / -1; color: var(--muted); text-align: center; font-size: 12px; padding: 18px 8px; }
+
+.pinned-badge { display:block; width:max-content; margin-bottom:5px; color:var(--aqua); font-size:10px; font-weight:700; }
+#ctx-pin-btn { color:#ffd166; }
+#ctx-pin-btn:hover { background:rgba(255,209,102,.12); color:#ffe3a0; }

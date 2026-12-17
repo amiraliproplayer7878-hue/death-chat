@@ -1,158 +1,106 @@
 const express = require('express');
 const http = require('http');
+const path = require('path');
+const fs = require('fs');
+const crypto = require('crypto');
 const { Server } = require('socket.io');
-const mongoose = require('mongoose');
 const session = require('express-session');
-const bcrypt = require('bcrypt');
-const User = require('./models/User'); // فرض بر اینه مدل User رو داری
-const Message = require('./models/Message');
+const bcrypt = require('bcryptjs');
+const store = require('./store');
 
 const app = express();
 const server = http.createServer(app);
 const io = new Server(server);
-
-// اتصال به دیتابیس اطلس
-const MONGO_URI = 'mongodb+srv://amiraliproplayer7878_db_user:fxB4u8YzJAj3g8Sv@cluster0.xj2x2hk.mongodb.net/deathpanel?retryWrites=true&w=majority&appName=Cluster0';
-mongoose.connect(MONGO_URI)
-    .then(() => console.log('💀 Connected to MongoDB Atlas'))
-    .catch(err => console.error(err));
+const sessionMiddleware = session({
+    secret: process.env.SESSION_SECRET || 'change-this-local-chat-secret',
+    resave: false,
+    saveUninitialized: false,
+    cookie: { httpOnly: true, sameSite: 'lax', maxAge: 86400000 }
+});
 
 app.set('view engine', 'ejs');
 app.use(express.urlencoded({ extended: true }));
 app.use(express.json());
-app.use(express.static('public'));
-
-// تنظیمات Session
-app.use(session({
-    secret: 'death_secret_key_1388',
-    resave: false,
-    saveUninitialized: false,
-    cookie: { maxAge: 1000 * 60 * 60 * 24 } // 1 روز
-}));
-
-// مسیر صفحه لاگین (GET)
-app.get('/login', (req, res) => {
-    res.render('login', { error: null });
+app.use(sessionMiddleware);
+app.put('/upload-gif', express.raw({ type: 'image/gif', limit: '8mb' }), (req, res) => {
+    if (!req.session.user) return res.sendStatus(401);
+    const file = req.body;
+    if (!Buffer.isBuffer(file) || file.length < 10 || (!file.subarray(0, 6).equals(Buffer.from('GIF87a')) && !file.subarray(0, 6).equals(Buffer.from('GIF89a')))) {
+        return res.status(415).json({ error: 'فایل انتخاب‌شده GIF معتبر نیست.' });
+    }
+    const uploadDirectory = path.join(__dirname, 'public', 'uploads');
+    fs.mkdirSync(uploadDirectory, { recursive: true });
+    const existingFiles = fs.readdirSync(uploadDirectory).filter((name) => name.endsWith('.gif'));
+    const usedSpace = existingFiles.reduce((total, name) => total + fs.statSync(path.join(uploadDirectory, name)).size, 0);
+    if (usedSpace + file.length > 100 * 1024 * 1024) return res.status(413).json({ error: 'فضای گالری GIF پر شده است.' });
+    const filename = crypto.randomUUID() + '.gif';
+    fs.writeFileSync(path.join(uploadDirectory, filename), file, { flag: 'wx' });
+    res.json({ url: `/uploads/${filename}` });
 });
+app.use(express.static(path.join(__dirname, 'public')));
+io.engine.use(sessionMiddleware);
 
-// پردازش لاگین (POST)
+app.get('/health', (req, res) => res.json({ ok: true, service: 'death-chat' }));
+app.get('/', (req, res) => res.redirect(req.session.user ? '/home' : '/login'));
+app.get('/login', (req, res) => req.session.user ? res.redirect('/home') : res.render('login', { error: null }));
 app.post('/login', async (req, res) => {
-    const { username, password } = req.body;
-    try {
-        const user = await User.findOne({ username });
-        if (!user) {
-            return res.render('login', { error: 'کاربری با این مشخصات پیدا نشد!' });
-        }
-
-        const isMatch = await bcrypt.compare(password, user.password);
-        if (!isMatch) {
-            return res.render('login', { error: 'رمز عبور اشتباه است!' });
-        }
-
-        // ذخیره اطلاعات کاربر در سشن
-        req.session.user = { id: user._id, username: user.username, role: user.role };
-        res.redirect('/chat');
-    } catch (err) {
-        console.log(err);
-        res.render('login', { error: 'خطای سرور!' });
+    const username = String(req.body.username || '').trim();
+    const password = String(req.body.password || '');
+    const user = store.findUser(username);
+    if (!user || !(await bcrypt.compare(password, user.password))) {
+        return res.status(401).render('login', { error: 'نام کاربری یا رمز عبور اشتباه است.' });
     }
+    req.session.regenerate((error) => {
+        if (error) return res.status(500).send('خطا در ساخت نشست کاربری.');
+        req.session.user = { id: user.id, username: user.username, role: user.role };
+        req.session.hasSeenHome = false;
+        req.session.save(() => res.redirect('/home'));
+    });
 });
-
-// محافظت از صفحه چت (فقط کاربران لاگین‌کرده)
-app.get('/chat', async (req, res) => {
-    if (!req.session.user) {
-        return res.redirect('/login');
-    }
-    const messages = await Message.find().sort({ createdAt: 1 }).limit(100);
-    res.render('chat', { user: req.session.user, messages });
+app.get('/home', (req, res) => {
+    if (!req.session.user) return res.redirect('/login');
+    req.session.hasSeenHome = true;
+    res.render('home', { user: req.session.user });
 });
-
-// خروج از حساب
-app.get('/logout', (req, res) => {
-    req.session.destroy();
-    res.redirect('/login');
+app.get('/chat', (req, res) => {
+    if (!req.session.user) return res.redirect('/login');
+    if (!req.session.hasSeenHome) return res.redirect('/home');
+    const uploadDirectory = path.join(__dirname, 'public', 'uploads');
+    const gifs = fs.existsSync(uploadDirectory) ? fs.readdirSync(uploadDirectory).filter((name) => name.endsWith('.gif')).map((name) => '/uploads/' + name) : [];
+    res.render('chat', { user: req.session.user, messages: store.getMessages(), gifs });
 });
+app.post('/logout', (req, res) => req.session.destroy(() => res.redirect('/login')));
+app.get('/logout', (req, res) => req.session.destroy(() => res.redirect('/login')));
 
-// مدیریت سوکت‌ها (رای‌تایم)
+io.use((socket, next) => {
+    const user = socket.request.session?.user;
+    if (!user) return next(new Error('برای ورود به چت ابتدا وارد حساب شوید.'));
+    socket.user = user;
+    next();
+});
 io.on('connection', (socket) => {
-    console.log('⚡ یک کاربر به چت متصل شد');
-
-    // ارسال پیام جدید (با قابلیت ریپلای)
-    socket.on('chat message', async (data) => {
-        const newMessage = new Message({
-            sender: data.sender,
-            message: data.message,
-            replyTo: data.replyTo || null
-        });
-        await newMessage.save();
-
-        io.emit('chat message', newMessage);
+    socket.on('chat message', (data = {}) => {
+        const text = String(data.message || '').trim();
+        if (!text || text.length > 2000) return;
+        const replyTo = data.replyTo && typeof data.replyTo.message === 'string'
+            ? { sender: String(data.replyTo.sender || '').slice(0, 40), message: data.replyTo.message.slice(0, 300) }
+            : null;
+        io.emit('chat message', store.addMessage({ sender: socket.user.username, message: text, replyTo }));
     });
-
-    // ویرایش پیام
-    socket.on('edit message', async (data) => {
-        try {
-            const updatedMsg = await Message.findByIdAndUpdate(
-                data.id,
-                { message: data.newMessage, isEdited: true },
-                { new: true }
-            );
-            if (updatedMsg) {
-                io.emit('message edited', updatedMsg);
-            }
-        } catch (err) {
-            console.log(err);
-        }
+    socket.on('edit message', (data = {}) => {
+        const text = String(data.newMessage || '').trim();
+        if (!text || text.length > 2000) return;
+        const updated = store.editMessage(String(data.id || ''), socket.user.username, text);
+        if (updated) io.emit('message edited', updated);
     });
-
-    socket.on('disconnect', () => {
-        console.log('❌ کاربر قطع شد');
+    socket.on('pin message', (data = {}) => {
+        if (!['owner', 'admin'].includes(socket.user.role)) return;
+        const updated = store.pinMessage(String(data.id || ''), Boolean(data.pinned));
+        if (updated) io.emit('message pinned', updated);
+    });    socket.on('delete message', (id) => {
+        if (store.deleteMessage(String(id || ''), socket.user.username)) io.emit('message deleted', String(id));
     });
 });
 
-// رویداد حذف پیام
-io.on('connection', (socket) => { // <--- این خط خیلی مهمه!
-    console.log('A user connected:', socket.id);
-
-    // کدهای بقیه سوکت‌ها اینجا باشن (مثل send message)
-
-    // ✅ کدی که ارور داده رو ببر اینجا (داخل این بلوک)
-    socket.on('delete message', async (msgId) => {
-        try {
-            // منطق حذف از دیتابیس
-            await Message.findByIdAndDelete(msgId);
-            
-            // خبر دادن به بقیه کاربران که پیام حذف شده
-            io.emit('message deleted', msgId); 
-            
-            console.log(`🗑 Message ${msgId} deleted.`);
-        } catch (err) {
-            console.error('Error deleting message:', err);
-        }
-    });
-
-    socket.on('disconnect', () => {
-        console.log('User disconnected');
-    });
-
-    // توی server.js داخل io.on('connection', (socket) => { ... })
-socket.on('delete message', async (messageId) => {
-    // ۱. باید بفهمی کی داره این پیام رو پاک می‌کنه (اطلاعات یوزر توی socket.user هست)
-    if (socket.user.role === 'owner' || socket.user.role === 'mod') {
-        // ۲. پیام رو از دیتابیس پاک کن
-        await Message.findByIdAndDelete(messageId);
-        // ۳. به همه بگو پیام حذف شد که از صفحه بقیه هم پاک بشه
-        io.emit('message deleted', messageId);
-    } else {
-        socket.emit('error', 'شما اجازه حذف پیام را ندارید!');
-    }
-  });
-
-    });
-
-
-const PORT = process.env.PORT || 3000;
-
-app.listen(PORT, "0.0.0.0", () => {
-    console.log(`🚀 Server is running on port ${PORT}\nhttp://localhost:3000/login`);
-});
+const port = Number(process.env.PORT) || 3000;
+server.listen(port, '0.0.0.0', () => console.log(`Death Chat ready at http://localhost:${port}/login`));
