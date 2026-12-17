@@ -20,7 +20,14 @@ function writeData(data) {
 function findUser(username) {
     return readData().users.find((user) => user.username.toLowerCase() === username.toLowerCase());
 }
-function addUser(user) {
+function updateUserRole(username, role) {
+    const data = readData();
+    const user = data.users.find((item) => item.username.toLowerCase() === username.toLowerCase());
+    if (!user) return false;
+    user.role = role;
+    writeData(data);
+    return true;
+}function addUser(user) {
     const data = readData();
     if (data.users.some((item) => item.username.toLowerCase() === user.username.toLowerCase())) return false;
     data.users.push({ id: crypto.randomUUID(), ...user });
@@ -62,4 +69,4 @@ function deleteMessage(id, username) {
     writeData(data);
     return true;
 }
-module.exports = { findUser, addUser, getMessages, addMessage, editMessage, pinMessage, deleteMessage };
+module.exports = { findUser, addUser, updateUserRole, getMessages, addMessage, editMessage, pinMessage, deleteMessage };

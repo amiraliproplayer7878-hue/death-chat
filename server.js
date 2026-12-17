@@ -102,5 +102,17 @@ io.on('connection', (socket) => {
     });
 });
 
+async function ensureAdminAccount() {
+    const username = String(process.env.CHAT_ADMIN_USERNAME || '').trim();
+    const password = String(process.env.CHAT_ADMIN_PASSWORD || '');
+    if (!username || password.length < 8) return;
+    const existing = store.findUser(username);
+    if (existing) {
+        if (existing.role !== 'owner') store.updateUserRole(username, 'owner');
+        return;
+    }
+    store.addUser({ username, password: await bcrypt.hash(password, 12), role: 'owner' });
+    console.log(`Created owner account: ${username}`);
+}
 const port = Number(process.env.PORT) || 3000;
-server.listen(port, '0.0.0.0', () => console.log(`Death Chat ready at http://localhost:${port}/login`));
+ensureAdminAccount().then(() => server.listen(port, '0.0.0.0', () => console.log('Death Chat ready on port ' + port))).catch((error) => { console.error('Startup failed:', error); process.exit(1); });
